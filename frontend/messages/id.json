@@ -1,0 +1,223 @@
+{
+  "nav": {
+    "catalog": "Katalog",
+    "topup": "Top-up",
+    "leaderboard": "Leaderboard",
+    "blog": "Blog",
+    "checkInvoice": "Cek Invoice",
+    "login": "Masuk",
+    "cart": "Keranjang",
+    "darkMode": "Mode gelap",
+    "lightMode": "Mode terang"
+  },
+  "footer": {
+    "checkInvoice": "Cek Invoice",
+    "blog": "Blog",
+    "login": "Masuk",
+    "copyright": "LootGim. Hak cipta dilindungi."
+  },
+  "home": {
+    "flashSale": "Flash Sale",
+    "endsIn": "Berakhir dalam",
+    "categories": "Kategori",
+    "featuredStores": "Toko Unggulan",
+    "bestSellers": "Produk Terlaris",
+    "sponsored": "Sponsor"
+  },
+  "catalog": {
+    "title": "Katalog Produk",
+    "filter": {
+      "price": "Harga",
+      "minPrice": "Harga minimum",
+      "maxPrice": "Harga maksimum",
+      "rating": "Rating minimum",
+      "sort": "Urutkan",
+      "sortBestSeller": "Terlaris",
+      "sortCheapest": "Termurah",
+      "sortNewest": "Terbaru"
+    },
+    "empty": "Tidak ada produk yang sesuai filter.",
+    "sold": "terjual",
+    "from": "dari"
+  },
+  "product": {
+    "sellers": "Penjual",
+    "price": "Harga",
+    "sellerRating": "Rating toko",
+    "verified": "Terverifikasi",
+    "variants": "Varian",
+    "warranty": "Garansi",
+    "warrantyDays": "{days} hari",
+    "noWarranty": "Tanpa garansi",
+    "reviews": "Ulasan",
+    "sold": "terjual",
+    "chatSeller": "Chat penjual",
+    "buy": "Beli sekarang",
+    "flashSale": "Flash Sale",
+    "endsIn": "Berakhir dalam"
+  },
+  "cart": {
+    "title": "Keranjang",
+    "empty": "Keranjang Anda kosong.",
+    "continueShopping": "Lihat katalog",
+    "total": "Total",
+    "checkout": "Lanjut ke pembayaran",
+    "remove": "Hapus",
+    "maxItems": "Keranjang maksimal 10 jenis produk."
+  },
+  "checkout": {
+    "title": "Checkout",
+    "buyerName": "Nama lengkap",
+    "buyerEmail": "Alamat email",
+    "buyerPhone": "Nomor WhatsApp",
+    "voucher": "Kode voucher",
+    "applyVoucher": "Pakai",
+    "subtotal": "Subtotal",
+    "discount": "Diskon",
+    "total": "Total",
+    "pay": "Bayar sekarang",
+    "phonePlaceholder": "Contoh: 08123456789",
+    "voucherPlaceholder": "Masukkan kode voucher"
+  },
+  "payment": {
+    "title": "Pembayaran",
+    "pending": "Menunggu pembayaran",
+    "paid": "Pembayaran berhasil",
+    "expired": "Pembayaran kedaluwarsa",
+    "failed": "Pembayaran gagal",
+    "invoice": "Nomor invoice",
+    "completePayment": "Selesaikan pembayaran"
+  },
+  "order": {
+    "title": "Detail Pesanan",
+    "code": "Kode produk",
+    "confirmReceived": "Pesanan diterima",
+    "claimWarranty": "Ajukan klaim garansi",
+    "writeReview": "Tulis ulasan",
+    "warrantyUntil": "Garansi berlaku sampai",
+    "status": {
+      "pending_payment": "Menunggu pembayaran",
+      "paid": "Dibayar",
+      "delivered": "Kode terkirim",
+      "completed": "Selesai",
+      "disputed": "Dalam sengketa",
+      "refunded": "Dikembalikan",
+      "failed": "Gagal",
+      "expired": "Kedaluwarsa"
+    }
+  },
+  "checkInvoice": {
+    "title": "Cek Status Invoice",
+    "label": "Nomor invoice",
+    "placeholder": "Contoh: LG-260615-A7K9Q2",
+    "check": "Cek invoice",
+    "notFound": "Invoice tidak ditemukan.",
+    "formatError": "Format nomor invoice tidak valid."
+  },
+  "chat": {
+    "title": "Chat dengan Penjual",
+    "placeholder": "Tulis pesan...",
+    "send": "Kirim",
+    "maxLength": "Pesan maksimal 1000 karakter."
+  },
+  "topup": {
+    "title": "Top-up",
+    "categories": {
+      "pulsa": "Pulsa",
+      "paket-data": "Paket Data",
+      "token-pln": "Token PLN",
+      "top-up-game": "Top Up Game"
+    },
+    "destination": "Nomor tujuan",
+    "gameId": "ID game",
+    "pay": "Bayar sekarang"
+  },
+  "leaderboard": {
+    "title": "Leaderboard Mingguan",
+    "sellers": "Penjual Terbaik",
+    "affiliates": "Affiliator Terbaik",
+    "week": "Minggu ini",
+    "rank": "Peringkat",
+    "store": "Toko",
+    "sales": "Total penjualan",
+    "affiliate": "Affiliator",
+    "commission": "Total komisi"
+  },
+  "blog": {
+    "title": "Blog",
+    "readMore": "Baca selengkapnya",
+    "publishedAt": "Diterbitkan"
+  },
+  "auth": {
+    "login": "Masuk",
+    "email": "Email",
+    "password": "Kata sandi",
+    "loginButton": "Masuk",
+    "registerSeller": "Daftar sebagai Penjual",
+    "registerAffiliate": "Daftar sebagai Affiliator",
+    "storeName": "Nama toko",
+    "ownerName": "Nama pemilik",
+    "name": "Nama lengkap",
+    "confirmPassword": "Konfirmasi kata sandi",
+    "register": "Daftar",
+    "alreadyHaveAccount": "Sudah punya akun?",
+    "loginHere": "Masuk di sini"
+  },
+  "seller": {
+    "dashboard": "Dashboard Penjual",
+    "ordersToday": "Pesanan hari ini",
+    "ordersMonth": "Pesanan bulan ini",
+    "revenue": "Omzet",
+    "balanceHeld": "Saldo tertahan",
+    "balanceAvailable": "Saldo tersedia",
+    "withdraw": "Tarik saldo",
+    "products": "Produk",
+    "orders": "Pesanan",
+    "claims": "Klaim Garansi",
+    "chat": "Chat",
+    "flashSale": "Flash Sale",
+    "ads": "Iklan",
+    "verification": "Verifikasi Toko",
+    "verified": "Terverifikasi",
+    "pending": "Menunggu verifikasi"
+  },
+  "admin": {
+    "dashboard": "Dashboard Admin",
+    "pendingSellers": "Penjual menunggu verifikasi",
+    "openClaims": "Klaim terbuka",
+    "pendingWithdrawals": "Penarikan menunggu",
+    "sellers": "Penjual",
+    "disputes": "Sengketa",
+    "commission": "Komisi",
+    "moderation": "Moderasi",
+    "finance": "Keuangan",
+    "banners": "Banner",
+    "flashSale": "Flash Sale",
+    "sponsor": "Sponsor",
+    "vouchers": "Voucher",
+    "blog": "Blog"
+  },
+  "common": {
+    "loading": "Memuat...",
+    "error": "Terjadi kesalahan.",
+    "retry": "Coba lagi",
+    "save": "Simpan",
+    "cancel": "Batal",
+    "delete": "Hapus",
+    "edit": "Ubah",
+    "add": "Tambah",
+    "search": "Cari",
+    "close": "Tutup",
+    "confirm": "Konfirmasi",
+    "back": "Kembali",
+    "next": "Selanjutnya",
+    "submit": "Kirim",
+    "approve": "Setujui",
+    "reject": "Tolak",
+    "block": "Blokir",
+    "active": "Aktif",
+    "inactive": "Nonaktif",
+    "currency": "Rp",
+    "noData": "Belum ada data."
+  }
+}

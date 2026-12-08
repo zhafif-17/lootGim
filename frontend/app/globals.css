@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/* =============================================
+   LOOTGIM DESIGN SYSTEM — Tailwind CSS 4 Theme
+   ============================================= */
+
+@theme {
+  /* --- Brand Colors (Hijau Tosca Gelap) --- */
+  --color-brand-50: #EFF9F8;
+  --color-brand-100: #D5F0EC;
+  --color-brand-200: #A9E1DA;
+  --color-brand-300: #74CCC2;
+  --color-brand-400: #3FB1A6;
+  --color-brand-500: #1F968C;
+  --color-brand-600: #137A72;
+  --color-brand-700: #0F625C;
+  --color-brand-800: #0C4F4B;
+  --color-brand-900: #083A37;
+
+  /* --- Status Colors --- */
+  --color-status-success: #15803D;
+  --color-status-warning: #B45309;
+  --color-status-error: #B91C1C;
+  --color-status-info: #137A72;
+
+  /* --- Neutral (dengan tint hijau) --- */
+  --color-surface-bg: #F5F8F7;
+  --color-surface-card: #FFFFFF;
+  --color-surface-border: #DDE6E4;
+  --color-text-primary: #13201F;
+  --color-text-secondary: #4B5D5B;
+
+  /* --- Typography --- */
+  --font-sans: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "Fira Code", monospace;
+
+  /* --- Border Radius --- */
+  --radius-btn: 8px;
+  --radius-card: 12px;
+  --radius-input: 8px;
+
+  /* --- Shadows --- */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* =============================================
+   CSS Custom Properties — Light Mode
+   ============================================= */
+:root {
+  --bg: #F5F8F7;
+  --surface: #FFFFFF;
+  --border: #DDE6E4;
+  --text-primary: #13201F;
+  --text-secondary: #4B5D5B;
+}
+
+/* =============================================
+   Base Styles
+   ============================================= */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text-primary);
+    min-height: 100dvh;
+  }
+
+  /* Typography scale */
+  h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+  h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.25; }
+  h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+  h4 { font-size: 1.125rem; font-weight: 500; line-height: 1.4; }
+
+  @media (max-width: 768px) {
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.25rem; }
+    h3 { font-size: 1.125rem; }
+  }
+
+  /* Max line length for body text */
+  p {
+    max-width: 70ch;
+  }
+}
+
+/* Monospace for invoice, codes, stock */
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* =============================================
+   Focus ring (accessibility)
+   ============================================= */
+:focus-visible {
+  outline: 2px solid #0F625C;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* =============================================
+   Scrollbar styling (subtle)
+   ============================================= */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #DDE6E4; border-radius: 3px; }
+
+/* =============================================
+   Reduced motion
+   ============================================= */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
