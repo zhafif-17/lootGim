@@ -1,0 +1,452 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SELLER
+  AFFILIATE
+  ADMIN
+}
+
+enum SellerStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  BLOCKED
+}
+
+enum VerifyMethod {
+  KTP
+  REKENING
+}
+
+enum CategoryType {
+  MARKETPLACE
+  TOPUP
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+  REJECTED
+}
+
+enum StockStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+enum OrderType {
+  MARKETPLACE
+  TOPUP
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  DELIVERED
+  COMPLETED
+  DISPUTED
+  REFUNDED
+  FAILED
+  EXPIRED
+}
+
+enum EscrowStatus {
+  NONE
+  HELD
+  RELEASED
+  REFUNDED
+}
+
+enum ClaimStatus {
+  OPEN
+  RESPONDED
+  ESCALATED
+  RESOLVED_BUYER
+  RESOLVED_SELLER
+}
+
+enum LedgerType {
+  HOLD
+  RELEASE
+  WITHDRAW_REQUEST
+  WITHDRAW_PAID
+  WITHDRAW_REJECTED
+  REFUND_DEDUCT
+}
+
+enum SponsorStatus {
+  REQUESTED
+  ACTIVE
+  ENDED
+  REJECTED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+enum BlogStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum TopupSupplierStatus {
+  PENDING
+  SUKSES
+  GAGAL
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique @db.VarChar(160)
+  passwordHash String    @db.VarChar(100)
+  name         String    @db.VarChar(120)
+  role         Role
+  locale       String    @default("id") @db.VarChar(5)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  seller       Seller?
+  affiliate    Affiliate?
+}
+
+model Seller {
+  id                Int          @id @default(autoincrement())
+  userId            Int          @unique
+  storeName         String       @db.VarChar(120)
+  slug              String       @unique @db.VarChar(140)
+  status            SellerStatus @default(PENDING)
+  verifiedBadge     Boolean      @default(false)
+  verifyMethod      VerifyMethod?
+  idNumberMasked    String?      @db.VarChar(20)
+  idImageUrl        String?      @db.VarChar(255)
+  bankName          String?      @db.VarChar(60)
+  bankAccountNumber String?      @db.VarChar(40)
+  bankAccountName   String?      @db.VarChar(120)
+  balanceHeld       Int          @default(0)
+  balanceAvailable  Int          @default(0)
+  rejectNote        String?      @db.VarChar(255)
+  createdAt         DateTime     @default(now())
+  user              User         @relation(fields: [userId], references: [id])
+  products          Product[]
+
+  @@index([status])
+}
+
+model Affiliate {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @unique
+  referralCode     String   @unique @db.VarChar(20)
+  balanceHeld      Int      @default(0)
+  balanceAvailable Int      @default(0)
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id])
+}
+
+model Category {
+  id                        Int          @id @default(autoincrement())
+  name                      String       @db.VarChar(80)
+  slug                      String       @unique @db.VarChar(90)
+  type                      CategoryType @default(MARKETPLACE)
+  platformCommissionPercent Decimal      @default(5.00) @db.Decimal(5, 2)
+  products                  Product[]
+}
+
+model Product {
+  id                         Int           @id @default(autoincrement())
+  sellerId                   Int
+  categoryId                 Int
+  name                       String        @db.VarChar(120)
+  slug                       String        @unique @db.VarChar(140)
+  catalogKey                 String        @db.VarChar(160)
+  description                String        @db.Text
+  imageUrl                   String?       @db.VarChar(255)
+  warrantyDays               Int           @default(0)
+  affiliateCommissionPercent Decimal       @default(10.00) @db.Decimal(5, 2)
+  status                     ProductStatus @default(DRAFT)
+  ratingAvg                  Decimal       @default(0.00) @db.Decimal(3, 2)
+  reviewCount                Int           @default(0)
+  soldCount                  Int           @default(0)
+  createdAt                  DateTime      @default(now())
+  updatedAt                  DateTime      @updatedAt
+  seller                     Seller        @relation(fields: [sellerId], references: [id])
+  category                   Category      @relation(fields: [categoryId], references: [id])
+  variants                   ProductVariant[]
+  reviews                    Review[]
+  chatThreads                ChatThread[]
+
+  @@index([catalogKey])
+  @@index([status, categoryId])
+}
+
+model ProductVariant {
+  id        Int      @id @default(autoincrement())
+  productId Int
+  name      String   @db.VarChar(120)
+  price     Int
+  isActive  Boolean  @default(true)
+  product   Product  @relation(fields: [productId], references: [id])
+  stock     StockItem[]
+  flashSales FlashSale[]
+}
+
+model StockItem {
+  id            Int            @id @default(autoincrement())
+  variantId     Int
+  codeEncrypted String         @db.Text
+  codeHash      String         @db.VarChar(64)
+  status        StockStatus    @default(AVAILABLE)
+  orderItemId   Int?
+  uploadedAt    DateTime       @default(now())
+  soldAt        DateTime?
+  variant       ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@unique([variantId, codeHash])
+  @@index([variantId, status])
+}
+
+model FlashSale {
+  id        Int            @id @default(autoincrement())
+  variantId Int
+  salePrice Int
+  startsAt  DateTime
+  endsAt    DateTime
+  isActive  Boolean        @default(true)
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([startsAt, endsAt])
+}
+
+model Voucher {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique @db.VarChar(40)
+  value     Int
+  minOrder  Int       @default(0)
+  expiresAt DateTime?
+  isActive  Boolean   @default(true)
+  orders    Order[]
+}
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  invoiceNo       String      @unique @db.VarChar(20)
+  orderType       OrderType   @default(MARKETPLACE)
+  buyerName       String      @db.VarChar(120)
+  buyerEmail      String      @db.VarChar(160)
+  buyerPhone      String      @db.VarChar(15)
+  subtotal        Int
+  voucherId       Int?
+  discount        Int         @default(0)
+  total           Int
+  status          OrderStatus @default(PENDING_PAYMENT)
+  previousStatus  OrderStatus?
+  affiliateId     Int?
+  accessTokenHash String      @db.VarChar(64)
+  deliveredAt     DateTime?
+  releaseAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  voucher         Voucher?    @relation(fields: [voucherId], references: [id])
+  items           OrderItem[]
+  payments        Payment[]
+  topup           TopupOrder?
+  refunds         Refund[]
+
+  @@index([status, releaseAt])
+}
+
+model OrderItem {
+  id            Int          @id @default(autoincrement())
+  orderId       Int
+  productId     Int
+  variantId     Int
+  sellerId      Int
+  qty           Int          @default(1)
+  unitPrice     Int
+  lineTotal     Int
+  platformFee   Int          @default(0)
+  affiliateFee  Int          @default(0)
+  sellerEarning Int          @default(0)
+  escrowStatus  EscrowStatus @default(NONE)
+  warrantyUntil DateTime?
+  order         Order        @relation(fields: [orderId], references: [id])
+  claims        Claim[]
+
+  @@index([sellerId])
+}
+
+model TopupOrder {
+  id             Int                 @id @default(autoincrement())
+  orderId        Int                 @unique
+  buyerSkuCode   String              @db.VarChar(60)
+  customerNo     String              @db.VarChar(40)
+  refId          String              @unique @db.VarChar(20)
+  supplierStatus TopupSupplierStatus @default(PENDING)
+  supplierSn     String?             @db.VarChar(120)
+  price          Int
+  recheckCount   Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  order          Order               @relation(fields: [orderId], references: [id])
+}
+
+model TopupProduct {
+  id           Int      @id @default(autoincrement())
+  buyerSkuCode String   @unique @db.VarChar(60)
+  productName  String   @db.VarChar(160)
+  brand        String   @db.VarChar(80)
+  category     String   @db.VarChar(80)
+  price        Int
+  isActive     Boolean  @default(true)
+  syncedAt     DateTime @default(now())
+}
+
+model Payment {
+  id                Int      @id @default(autoincrement())
+  orderId           Int
+  midtransOrderId   String   @unique @db.VarChar(20)
+  transactionId     String?  @db.VarChar(80)
+  paymentType       String?  @db.VarChar(40)
+  transactionStatus String   @db.VarChar(30)
+  grossAmount       Int
+  snapToken         String?  @db.VarChar(120)
+  rawPayload        Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  order             Order    @relation(fields: [orderId], references: [id])
+}
+
+model Refund {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  amount    Int
+  reason    String   @db.VarChar(255)
+  status    String   @db.VarChar(20)
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id])
+}
+
+model LedgerEntry {
+  id          Int        @id @default(autoincrement())
+  sellerId    Int?
+  affiliateId Int?
+  orderItemId Int?
+  type        LedgerType
+  amount      Int
+  note        String?    @db.VarChar(255)
+  createdAt   DateTime   @default(now())
+
+  @@index([sellerId, type])
+  @@index([affiliateId, type])
+}
+
+model Claim {
+  id             Int         @id @default(autoincrement())
+  orderItemId    Int
+  buyerEmail     String      @db.VarChar(160)
+  reason         String      @db.Text
+  status         ClaimStatus @default(OPEN)
+  previousStatus OrderStatus
+  resolvedNote   String?     @db.VarChar(255)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  orderItem      OrderItem   @relation(fields: [orderItemId], references: [id])
+  messages       ClaimMessage[]
+}
+
+model ClaimMessage {
+  id          Int      @id @default(autoincrement())
+  claimId     Int
+  senderRole  String   @db.VarChar(10)
+  body        String   @db.Text
+  evidenceUrl String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+  claim       Claim    @relation(fields: [claimId], references: [id])
+}
+
+model Review {
+  id          Int          @id @default(autoincrement())
+  productId   Int
+  orderItemId Int          @unique
+  buyerName   String       @db.VarChar(120)
+  rating      Int
+  body        String       @db.VarChar(1000)
+  status      ReviewStatus @default(PUBLISHED)
+  createdAt   DateTime     @default(now())
+  product     Product      @relation(fields: [productId], references: [id])
+}
+
+model ChatThread {
+  id              Int      @id @default(autoincrement())
+  productId       Int
+  sellerId        Int
+  buyerName       String   @db.VarChar(120)
+  buyerEmail      String   @db.VarChar(160)
+  accessTokenHash String   @db.VarChar(64)
+  createdAt       DateTime @default(now())
+  product         Product  @relation(fields: [productId], references: [id])
+  messages        ChatMessage[]
+}
+
+model ChatMessage {
+  id         Int        @id @default(autoincrement())
+  threadId   Int
+  senderRole String     @db.VarChar(10)
+  body       String     @db.VarChar(1000)
+  createdAt  DateTime   @default(now())
+  thread     ChatThread @relation(fields: [threadId], references: [id])
+}
+
+model Banner {
+  id        Int       @id @default(autoincrement())
+  title     String    @db.VarChar(120)
+  imageUrl  String    @db.VarChar(255)
+  linkUrl   String?   @db.VarChar(255)
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  startsAt  DateTime?
+  endsAt    DateTime?
+}
+
+model SponsorSlot {
+  id        Int           @id @default(autoincrement())
+  sellerId  Int
+  startsAt  DateTime
+  endsAt    DateTime
+  status    SponsorStatus @default(REQUESTED)
+  createdAt DateTime      @default(now())
+
+  @@index([status, startsAt, endsAt])
+}
+
+model BlogPost {
+  id              Int        @id @default(autoincrement())
+  title           String     @db.VarChar(120)
+  slug            String     @unique @db.VarChar(140)
+  excerpt         String     @db.VarChar(255)
+  body            String     @db.Text
+  metaDescription String     @db.VarChar(160)
+  coverUrl        String?    @db.VarChar(255)
+  status          BlogStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime   @default(now())
+}
+
+model NotificationLog {
+  id        Int      @id @default(autoincrement())
+  channel   String   @db.VarChar(10)
+  recipient String   @db.VarChar(160)
+  template  String   @db.VarChar(60)
+  status    String   @db.VarChar(10)
+  createdAt DateTime @default(now())
+}
