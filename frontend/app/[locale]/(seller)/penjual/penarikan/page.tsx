@@ -1,29 +1,99 @@
 "use client";
 
-import { useState } from "react";
-import { Wallet, ArrowDownRight, Clock, ShieldCheck, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import {
+  createSellerWithdrawal,
+  getSellerWithdrawals,
+  type WithdrawalItem,
+  type WithdrawalMethod,
+} from "@/lib/api";
 import { formatRupiah } from "@/lib/utils";
-import { DUMMY_SELLERS, DUMMY_WITHDRAWALS } from "@/lib/dummy-data";
+
+const STATUS_BADGE: Record<
+  string,
+  { label: string; variant: "warning" | "success" | "error" }
+> = {
+  REQUESTED: { label: "Menunggu Proses", variant: "warning" },
+  PAID: { label: "Sudah Ditransfer", variant: "success" },
+  REJECTED: { label: "Ditolak", variant: "error" },
+};
 
 export default function PenarikanPenjualPage() {
-  const seller = DUMMY_SELLERS[0];
   const { toast } = useToast();
+  const [minAmount, setMinAmount] = useState(50000);
+  const [seller, setSeller] = useState<{
+    id: number;
+    storeName: string;
+    ownerName: string;
+    status: string;
+    bankName: string | null;
+    bankAccountNumber: string | null;
+    bankAccountName: string | null;
+    balanceHeld: number;
+    balanceAvailable: number;
+  } | null>(null);
+  const [history, setHistory] = useState<WithdrawalItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [method, setMethod] = useState<WithdrawalMethod>("BANK");
+  const [destinationName, setDestinationName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState(
-    DUMMY_WITHDRAWALS.filter((w) => w.actorType === "SELLER")
-  );
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getSellerWithdrawals();
+      setMinAmount(res.minAmount);
+      setSeller(res.seller);
+      setHistory(res.items);
+      setDestinationName((prev) => prev || res.seller.bankName || "");
+      setAccountNumber((prev) => prev || res.seller.bankAccountNumber || "");
+      setAccountName(
+        (prev) =>
+          prev || res.seller.bankAccountName || res.seller.ownerName || "",
+      );
+    } catch (err: any) {
+      setError(err?.body?.message ?? "Gagal memuat data penarikan saldo.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleMethodChange = (next: WithdrawalMethod) => {
+    setMethod(next);
+    if (next === "BANK" && seller) {
+      setDestinationName(seller.bankName ?? "");
+      setAccountNumber(seller.bankAccountNumber ?? "");
+    } else if (next === "EWALLET") {
+      setDestinationName("");
+      setAccountNumber("");
+    }
+  };
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(withdrawAmount);
+    if (!seller) return;
 
-    if (isNaN(amount) || amount < 50000) {
-      toast("Minimal penarikan saldo adalah Rp 50.000.", "warning");
+    const amount = Number(withdrawAmount);
+    if (!Number.isInteger(amount) || amount < minAmount) {
+      toast(
+        `Minimal penarikan saldo adalah ${formatRupiah(minAmount)}.`,
+        "warning",
+      );
       return;
     }
 
@@ -32,27 +102,62 @@ export default function PenarikanPenjualPage() {
       return;
     }
 
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
-
-    const newW = {
-      id: Date.now(),
-      actorType: "SELLER" as const,
-      actorName: seller.name,
-      amount: amount,
-      method: "Bank Transfer",
-      destinationName: seller.bankName,
-      accountNumber: seller.bankAccountNumber,
-      accountName: seller.bankAccountName,
-      status: "REQUESTED" as const,
-      createdAt: new Date().toISOString(),
-    };
-
-    setHistory((prev) => [newW, ...prev]);
-    setWithdrawAmount("");
-    setLoading(false);
-    toast("Permintaan penarikan dana berhasil dibuat! Diproses 1x24 jam.", "success");
+    setSubmitting(true);
+    try {
+      await createSellerWithdrawal({
+        amount,
+        method,
+        destinationName: destinationName.trim(),
+        accountNumber: accountNumber.trim(),
+        accountName: accountName.trim(),
+      });
+      toast("Permintaan penarikan dana berhasil diajukan.", "success");
+      setWithdrawAmount("");
+      await loadData();
+    } catch (err: any) {
+      const msg = err?.body?.message;
+      toast(
+        Array.isArray(msg)
+          ? msg.join(", ")
+          : msg ?? "Gagal mengajukan penarikan dana.",
+        "error",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div
+        aria-busy="true"
+        className="rounded-card border border-surface-border bg-surface-card p-6 text-sm text-text-secondary"
+      >
+        Memuat data penarikan dana toko...
+      </div>
+    );
+  }
+
+  if (error || !seller) {
+    return (
+      <div className="rounded-card border border-status-error/30 bg-red-50 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <p role="alert" className="text-sm text-status-error">
+          {error ?? "Data penarikan toko tidak ditemukan."}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void loadData()}
+          className="cursor-pointer w-fit"
+        >
+          Coba Lagi
+        </Button>
+      </div>
+    );
+  }
+
+  const canSubmit = seller.status === "VERIFIED";
 
   return (
     <div className="space-y-6">
@@ -61,105 +166,119 @@ export default function PenarikanPenjualPage() {
           Penarikan Saldo Toko
         </h1>
         <p className="mt-1 text-sm text-text-secondary">
-          Tarik penghasilan penjualan Anda ke rekening bank terdaftar.
+          Tarik saldo tersedia dari pesanan selesai ke rekening bank atau e-wallet terdaftar.
         </p>
       </div>
 
       {/* Saldo Section */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Available Balance */}
         <div className="rounded-card border border-surface-border bg-surface-card shadow-card p-4 space-y-1">
           <p className="text-xs text-text-secondary uppercase tracking-wide">
             Saldo Dapat Ditarik
           </p>
-          <div className="text-3xl font-bold text-brand-700">
+          <div className="text-3xl font-bold text-brand-700 tabular-nums">
             {formatRupiah(seller.balanceAvailable)}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">
-            Minimal penarikan Rp 50.000
+            Minimal penarikan {formatRupiah(minAmount)}
           </span>
         </div>
 
-        {/* Held Balance */}
         <div className="rounded-card border border-surface-border bg-surface-card shadow-card p-4 space-y-1">
           <p className="text-xs text-text-secondary uppercase tracking-wide">
-            Saldo Ditahan (Pesanan Proses)
+            Saldo Ditahan (Escrow)
           </p>
-          <div className="text-3xl font-bold text-status-warning">
+          <div className="text-3xl font-bold text-status-warning tabular-nums">
             {formatRupiah(seller.balanceHeld)}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">
-            Tersedia saat pesanan selesai
+            Tersedia setelah pesanan selesai atau lewat masa garansi
           </span>
         </div>
       </div>
 
       {/* Withdrawal Form */}
       <div className="rounded-card border border-surface-border bg-surface-card shadow-card p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-bold text-text-primary mb-4">
+        <h2 className="text-sm font-bold text-text-primary">
+          Ajukan Penarikan Dana
+        </h2>
+
+        {!canSubmit && (
+          <div className="rounded-btn border border-status-warning/40 bg-amber-50 p-3 text-xs text-amber-800">
+            Toko berstatus <strong>{seller.status}</strong>. Selesaikan verifikasi toko menjadi VERIFIED sebelum mengajukan penarikan dana.
+          </div>
+        )}
+
+        <form onSubmit={handleWithdraw} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="withdraw-method"
+                className="text-sm font-medium text-text-primary block mb-1"
+              >
+                Metode Tujuan
+              </label>
+              <select
+                id="withdraw-method"
+                value={method}
+                onChange={(e) =>
+                  handleMethodChange(e.target.value as WithdrawalMethod)
+                }
+                className="w-full min-h-[44px] rounded-input border border-surface-border bg-surface-card px-3.5 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-brand-700 cursor-pointer"
+              >
+                <option value="BANK">Transfer Bank</option>
+                <option value="EWALLET">E-Wallet</option>
+              </select>
+            </div>
+
+            <Input
+              label={method === "BANK" ? "Nama Bank" : "Penyedia E-Wallet"}
+              placeholder={method === "BANK" ? "Contoh: BCA, Mandiri, BRI" : "Contoh: GoPay, DANA, OVO"}
+              value={destinationName}
+              onChange={(e) => setDestinationName(e.target.value)}
+              required
+            />
+
+            <Input
+              label={method === "BANK" ? "Nomor Rekening" : "Nomor HP E-Wallet"}
+              placeholder={method === "BANK" ? "Contoh: 1234567890" : "Contoh: 081234567890"}
+              value={accountNumber}
+              onChange={(e) => setAccountNumber(e.target.value)}
+              required
+            />
+
+            <Input
+              label="Nama Pemilik Rekening / Akun"
+              value={accountName}
+              onChange={(e) => setAccountName(e.target.value)}
+              hint={`Harus sesuai nama verifikasi toko (${seller.bankAccountName || seller.ownerName})`}
+              required
+            />
+          </div>
+
+          <Input
+            label="Jumlah Penarikan (Rp)"
+            type="number"
+            placeholder={String(minAmount)}
+            value={withdrawAmount}
+            onChange={(e) => setWithdrawAmount(e.target.value)}
+            min={minAmount}
+            max={seller.balanceAvailable}
+            hint={`Maksimal yang dapat ditarik: ${formatRupiah(seller.balanceAvailable)}`}
+            required
+          />
+
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={submitting}
+            disabled={!canSubmit || submitting || seller.balanceAvailable < minAmount}
+            className="w-full cursor-pointer"
+          >
             Ajukan Penarikan Dana
-          </h2>
-
-          <form onSubmit={handleWithdraw} className="space-y-4">
-            {/* Destination Bank */}
-            <div>
-              <label className="text-xs font-semibold text-text-primary block mb-2">
-                Rekening Tujuan
-              </label>
-              <div className="rounded-btn border border-surface-border bg-surface-bg p-3 text-sm">
-                <p className="font-semibold text-text-primary">
-                  {seller.bankName}
-                </p>
-                <p className="text-text-secondary text-xs mt-0.5">
-                  {seller.bankAccountNumber}
-                </p>
-                <p className="text-text-secondary text-xs mt-1">
-                  a.n. {seller.bankAccountName}
-                </p>
-              </div>
-            </div>
-
-            {/* Amount Input */}
-            <div>
-              <label className="text-xs font-semibold text-text-primary block mb-2">
-                Jumlah Penarikan (Rp)
-              </label>
-              <Input
-                type="number"
-                placeholder="50000"
-                value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
-                min="50000"
-                max={seller.balanceAvailable}
-                step="1000"
-              />
-              <p className="text-xs text-text-secondary mt-2">
-                Maksimal: {formatRupiah(seller.balanceAvailable)}
-              </p>
-            </div>
-
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={loading || !withdrawAmount}
-              className="w-full"
-            >
-              {loading ? "Memproses..." : "Ajukan Penarikan Dana"}
-            </Button>
-
-            <div className="p-3 rounded-btn bg-blue-50 border border-blue-200 text-xs text-blue-700 space-y-1">
-              <p className="font-semibold">Info Penting:</p>
-              <ul className="list-disc list-inside space-y-0.5">
-                <li>Proses verifikasi admin 1x24 jam</li>
-                <li>Transfer langsung ke rekening bank terdaftar</li>
-                <li>Minimal penarikan Rp 50.000</li>
-              </ul>
-            </div>
-          </form>
-        </div>
+          </Button>
+        </form>
       </div>
 
       {/* History */}
@@ -169,87 +288,101 @@ export default function PenarikanPenjualPage() {
             Riwayat Penarikan Dana
           </h2>
         </div>
-        {/* Mobile card list (< md) */}
-        <ul className="divide-y divide-surface-border md:hidden" role="list">
-          {history.map((w) => (
-            <li key={w.id} className="p-4 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold text-text-primary">
-                    {w.destinationName}
-                  </p>
-                  <p className="text-xs text-text-secondary mt-0.5">
-                    {new Date(w.createdAt).toLocaleDateString("id-ID")}
-                  </p>
-                </div>
-                <Badge
-                  variant={
-                    w.status === "REQUESTED"
-                      ? "warning"
-                      : w.status === "COMPLETED"
-                        ? "success"
-                        : "error"
-                  }
-                >
-                  {w.status === "REQUESTED"
-                    ? "Diproses"
-                    : w.status === "COMPLETED"
-                      ? "Berhasil"
-                      : "Ditolak"}
-                </Badge>
-              </div>
-              <div className="text-sm font-bold text-brand-700">
-                {formatRupiah(w.amount)}
-              </div>
-            </li>
-          ))}
-        </ul>
 
-        {/* Desktop table (>= md) */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs" role="table">
-            <thead>
-              <tr className="bg-surface-bg/50 text-text-secondary border-b border-surface-border">
-                <th className="py-3 px-4">Bank Tujuan</th>
-                <th className="py-3 px-4">Tanggal Pengajuan</th>
-                <th className="py-3 px-4 text-right">Nominal</th>
-                <th className="py-3 px-4 text-center">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-border">
-              {history.map((w) => (
-                <tr key={w.id} className="hover:bg-surface-bg/40">
-                  <td className="py-3.5 px-4">
-                    <span className="text-text-secondary text-[11px]">a.n. {w.accountName}</span>
-                  </td>
-                  <td className="py-3.5 px-4 text-text-secondary">
-                    {new Date(w.createdAt).toLocaleDateString("id-ID")}
-                  </td>
-                  <td className="py-3.5 px-4 text-right text-xs font-bold text-brand-700 tabular-nums whitespace-nowrap">
-                    {formatRupiah(w.amount)}
-                  </td>
-                  <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                    <Badge
-                      variant={
-                        w.status === "REQUESTED"
-                          ? "warning"
-                          : w.status === "COMPLETED"
-                            ? "success"
-                            : "error"
-                      }
-                    >
-                      {w.status === "REQUESTED"
-                        ? "Diproses"
-                        : w.status === "COMPLETED"
-                          ? "Berhasil"
-                          : "Ditolak"}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {history.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              variant="orders"
+              title="Belum ada riwayat penarikan"
+              description="Pengajuan penarikan saldo toko Anda akan muncul di sini."
+            />
+          </div>
+        ) : (
+          <>
+            {/* Mobile card list */}
+            <ul className="divide-y divide-surface-border md:hidden" role="list">
+              {history.map((w) => {
+                const badge = STATUS_BADGE[w.status] ?? {
+                  label: w.status,
+                  variant: "warning" as const,
+                };
+                return (
+                  <li key={w.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-text-primary">
+                          {w.destinationName} ({w.method})
+                        </p>
+                        <p className="text-xs text-text-secondary mt-0.5">
+                          {w.accountNumber} a.n. {w.accountName}
+                        </p>
+                        <p className="text-[11px] text-text-secondary mt-0.5">
+                          {new Date(w.createdAt).toLocaleDateString("id-ID")}
+                        </p>
+                      </div>
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                    </div>
+                    <div className="text-sm font-bold text-brand-700 tabular-nums">
+                      {formatRupiah(w.amount)}
+                    </div>
+                    {w.rejectNote && (
+                      <p className="text-xs text-status-error">
+                        Alasan: {w.rejectNote}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs" role="table">
+                <thead>
+                  <tr className="bg-surface-bg/50 text-text-secondary border-b border-surface-border">
+                    <th className="py-3 px-4">Tujuan Transfer</th>
+                    <th className="py-3 px-4">Tanggal Pengajuan</th>
+                    <th className="py-3 px-4 text-right">Nominal</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                    <th className="py-3 px-4">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border">
+                  {history.map((w) => {
+                    const badge = STATUS_BADGE[w.status] ?? {
+                      label: w.status,
+                      variant: "warning" as const,
+                    };
+                    return (
+                      <tr key={w.id} className="hover:bg-surface-bg/40">
+                        <td className="py-3.5 px-4">
+                          <div className="font-semibold text-text-primary">
+                            {w.destinationName} ({w.method})
+                          </div>
+                          <div className="text-text-secondary text-[11px]">
+                            {w.accountNumber} a.n. {w.accountName}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-text-secondary whitespace-nowrap">
+                          {new Date(w.createdAt).toLocaleString("id-ID")}
+                        </td>
+                        <td className="py-3.5 px-4 text-right text-xs font-bold text-brand-700 tabular-nums whitespace-nowrap">
+                          {formatRupiah(w.amount)}
+                        </td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <Badge variant={badge.variant}>{badge.label}</Badge>
+                        </td>
+                        <td className="py-3.5 px-4 text-text-secondary">
+                          {w.rejectNote ?? "-"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

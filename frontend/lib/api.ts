@@ -72,6 +72,7 @@ export async function getSellerProfile() {
     id: number;
     storeName: string;
     slug: string;
+    avatarUrl?: string | null;
     status: string;
     verifiedBadge: boolean;
     verifyMethod: string | null;
@@ -83,6 +84,12 @@ export async function getSellerProfile() {
     rejectNote: string | null;
     user: { id: number; name: string; email: string };
   }>('/seller/me');
+}
+
+export async function uploadSellerAvatar(file: File) {
+  const fd = new FormData();
+  fd.append('avatar', file);
+  return postFormData<{ id: number; avatarUrl: string }>('/seller/avatar', fd);
 }
 
 export async function getSellerVerificationBody() {
@@ -1182,4 +1189,104 @@ export async function getSellerOrders(params?: {
     page: number;
     take: number;
   }>(`/seller/orders${suffix ? `?${suffix}` : ''}`);
+}
+
+/* ── Withdrawals endpoints (Seller, Affiliate, Admin) ── */
+
+export type WithdrawalStatus = 'REQUESTED' | 'PAID' | 'REJECTED';
+export type WithdrawalMethod = 'BANK' | 'EWALLET';
+
+export type WithdrawalItem = {
+  id: number;
+  actorType: 'SELLER' | 'AFFILIATE' | 'ADMIN';
+  sellerId: number | null;
+  affiliateId: number | null;
+  amount: number;
+  method: string;
+  destinationName: string;
+  accountNumber: string;
+  accountName: string;
+  status: WithdrawalStatus;
+  rejectNote: string | null;
+  processedAt: string | null;
+  createdAt: string;
+};
+
+export type AdminWithdrawalItem = WithdrawalItem & {
+  actorName: string;
+  actorEmail: string | null;
+};
+
+export async function getSellerWithdrawals() {
+  return getJson<{
+    minAmount: number;
+    seller: {
+      id: number;
+      storeName: string;
+      ownerName: string;
+      status: string;
+      bankName: string | null;
+      bankAccountNumber: string | null;
+      bankAccountName: string | null;
+      balanceHeld: number;
+      balanceAvailable: number;
+    };
+    items: WithdrawalItem[];
+  }>('/seller/withdrawals');
+}
+
+export async function createSellerWithdrawal(payload: {
+  amount: number;
+  method: WithdrawalMethod;
+  destinationName: string;
+  accountNumber: string;
+  accountName: string;
+}) {
+  return postJson<{ withdrawal: WithdrawalItem; balanceAvailable: number }>(
+    '/seller/withdrawals',
+    payload,
+  );
+}
+
+export async function getAffiliateWithdrawals() {
+  return getJson<{
+    minAmount: number;
+    affiliate: {
+      id: number;
+      referralCode: string;
+      ownerName: string;
+      balanceHeld: number;
+      balanceAvailable: number;
+    };
+    items: WithdrawalItem[];
+  }>('/affiliate/withdrawals');
+}
+
+export async function createAffiliateWithdrawal(payload: {
+  amount: number;
+  method: WithdrawalMethod;
+  destinationName: string;
+  accountNumber: string;
+  accountName: string;
+}) {
+  return postJson<{ withdrawal: WithdrawalItem; balanceAvailable: number }>(
+    '/affiliate/withdrawals',
+    payload,
+  );
+}
+
+export async function getAdminWithdrawals(status?: string) {
+  const qs = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
+  return getJson<{
+    totalPendingAmount: number;
+    totalPendingCount: number;
+    items: AdminWithdrawalItem[];
+  }>(`/admin/withdrawals${qs}`);
+}
+
+export async function processAdminWithdrawal(
+  id: number,
+  payload: { status: 'PAID' | 'REJECTED'; rejectNote?: string },
+) {
+  return patchJson<WithdrawalItem>(`/admin/withdrawals/${id}`, payload);
 }

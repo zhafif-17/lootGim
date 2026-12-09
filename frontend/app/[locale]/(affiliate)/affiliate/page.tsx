@@ -1,86 +1,99 @@
 "use client";
 
-import { useState } from "react";
-import {
-  TrendingUp,
-  Copy,
-  Check,
-  MousePointerClick,
-  ShoppingBag,
-  Clock,
-  Wallet,
-  ArrowDownRight,
-  ExternalLink,
-} from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowDownRight, Check, Clock, Copy, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import {
+  createAffiliateWithdrawal,
+  getAffiliateWithdrawals,
+  type WithdrawalItem,
+  type WithdrawalMethod,
+} from "@/lib/api";
 import { formatRupiah } from "@/lib/utils";
-import { DUMMY_AFFILIATES } from "@/lib/dummy-data";
 
-interface ClickStat {
-  id: number;
-  productName: string;
-  clicks: number;
-  orders: number;
-  conversionRate: string;
-  commissionEarned: number;
-}
-
-const DUMMY_CLICK_STATS: ClickStat[] = [
-  {
-    id: 1,
-    productName: "Langganan AI Premium 1 Bulan",
-    clicks: 142,
-    orders: 18,
-    conversionRate: "12.6%",
-    commissionEarned: 229500,
-  },
-  {
-    id: 2,
-    productName: "Lisensi Office 2021 Original",
-    clicks: 88,
-    orders: 7,
-    conversionRate: "7.9%",
-    commissionEarned: 126000,
-  },
-  {
-    id: 3,
-    productName: "Voucher Game 180 Diamond",
-    clicks: 310,
-    orders: 34,
-    conversionRate: "10.9%",
-    commissionEarned: 119000,
-  },
-];
+const STATUS_BADGE: Record<
+  string,
+  { label: string; variant: "warning" | "success" | "error" }
+> = {
+  REQUESTED: { label: "Menunggu Proses", variant: "warning" },
+  PAID: { label: "Sudah Ditransfer", variant: "success" },
+  REJECTED: { label: "Ditolak", variant: "error" },
+};
 
 export default function AffiliateDashboardPage() {
-  const affiliate = DUMMY_AFFILIATES[0];
   const { toast } = useToast();
-  const [copied, setCopied] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [minAmount, setMinAmount] = useState(50000);
+  const [affiliate, setAffiliate] = useState<{
+    id: number;
+    referralCode: string;
+    ownerName: string;
+    balanceHeld: number;
+    balanceAvailable: number;
+  } | null>(null);
+  const [history, setHistory] = useState<WithdrawalItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const referralLink = `https://lootgim.com/?ref=${affiliate.referralCode}`;
+  const [copied, setCopied] = useState(false);
+  const [method, setMethod] = useState<WithdrawalMethod>("BANK");
+  const [destinationName, setDestinationName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getAffiliateWithdrawals();
+      setMinAmount(res.minAmount);
+      setAffiliate(res.affiliate);
+      setHistory(res.items);
+      setAccountName((prev) => prev || res.affiliate.ownerName || "");
+    } catch (err: any) {
+      setError(err?.body?.message ?? "Gagal memuat data affiliator.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const origin =
+    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const referralLink = affiliate
+    ? `${origin}/?ref=${encodeURIComponent(affiliate.referralCode)}`
+    : "";
 
   const handleCopyLink = async () => {
+    if (!referralLink) return;
     try {
       await navigator.clipboard.writeText(referralLink);
       setCopied(true);
-      toast("Link referral berhasil disalin ke clipboard!", "success");
+      toast("Tautan referral berhasil disalin.", "success");
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // fallback
+      toast("Gagal menyalin tautan referral.", "error");
     }
   };
 
   const handleWithdraw = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(withdrawAmount);
+    if (!affiliate) return;
 
-    if (isNaN(amount) || amount < 50000) {
-      toast("Minimal penarikan komisi adalah Rp 50.000.", "warning");
+    const amount = Number(withdrawAmount);
+    if (!Number.isInteger(amount) || amount < minAmount) {
+      toast(
+        `Minimal penarikan komisi adalah ${formatRupiah(minAmount)}.`,
+        "warning",
+      );
       return;
     }
 
@@ -89,12 +102,60 @@ export default function AffiliateDashboardPage() {
       return;
     }
 
-    setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
-    setWithdrawAmount("");
-    setLoading(false);
-    toast("Pengajuan penarikan komisi berhasil dibuat! Dana cair dalam 1x24 jam.", "success");
+    setSubmitting(true);
+    try {
+      await createAffiliateWithdrawal({
+        amount,
+        method,
+        destinationName: destinationName.trim(),
+        accountNumber: accountNumber.trim(),
+        accountName: accountName.trim(),
+      });
+      toast("Pengajuan penarikan komisi berhasil dikirim.", "success");
+      setWithdrawAmount("");
+      await loadData();
+    } catch (err: any) {
+      const msg = err?.body?.message;
+      toast(
+        Array.isArray(msg)
+          ? msg.join(", ")
+          : msg ?? "Gagal mengajukan penarikan komisi.",
+        "error",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div
+        aria-busy="true"
+        className="rounded-card border border-surface-border bg-surface-card p-6 text-sm text-text-secondary"
+      >
+        Memuat dashboard affiliator...
+      </div>
+    );
+  }
+
+  if (error || !affiliate) {
+    return (
+      <div className="rounded-card border border-status-error/30 bg-red-50 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <p role="alert" className="text-sm text-status-error">
+          {error ?? "Data affiliator tidak tersedia."}
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void loadData()}
+          className="cursor-pointer w-fit"
+        >
+          Coba Lagi
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -102,13 +163,13 @@ export default function AffiliateDashboardPage() {
       <div className="rounded-card border border-surface-border bg-surface-card p-6 shadow-card space-y-4">
         <div>
           <span className="text-xs font-bold text-brand-700 tracking-wider uppercase block mb-1">
-            Program Afiliasi LootGim
+            Program Afiliasi LootGim ({affiliate.ownerName})
           </span>
           <h1 className="text-xl font-bold text-text-primary">
-            Tautan Referral Anda
+            Tautan Referral Anda ({affiliate.referralCode})
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Bagikan link ini ke media sosial atau komunitas. Cookie tracking aktif selama 30 hari.
+            Bagikan tautan berikut untuk memperoleh komisi dari transaksi produk yang diselesaikan melalui referral Anda.
           </p>
         </div>
 
@@ -116,56 +177,36 @@ export default function AffiliateDashboardPage() {
           <input
             type="text"
             readOnly
+            aria-label="Tautan referral Anda"
             value={referralLink}
-            className="flex-1 font-mono text-sm rounded-btn border border-surface-border bg-surface-bg px-4 py-2.5 text-text-primary select-all focus-visible:outline-2 focus-visible:outline-brand-700"
+            className="flex-1 min-h-[44px] font-mono text-sm rounded-btn border border-surface-border bg-surface-bg px-4 py-2.5 text-text-primary select-all focus-visible:outline-2 focus-visible:outline-brand-700"
           />
-          <Button variant="primary" onClick={handleCopyLink} className="sm:w-32">
-            {copied ? <Check size={16} /> : <Copy size={16} />}
+          <Button
+            type="button"
+            variant="primary"
+            onClick={handleCopyLink}
+            className="sm:w-36 cursor-pointer"
+          >
+            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
             {copied ? "Tersalin" : "Salin Link"}
           </Button>
         </div>
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-card border border-surface-border bg-surface-card p-5 shadow-card">
-          <div className="flex items-center justify-between text-text-secondary mb-2">
-            <span className="text-xs font-medium">Total Klik Link</span>
-            <span className="p-2 rounded-btn bg-blue-50 text-blue-600">
-              <MousePointerClick size={16} />
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-text-primary">540</div>
-          <span className="text-xs text-text-secondary mt-1 block">
-            Periode 30 hari terakhir
-          </span>
-        </div>
-
-        <div className="rounded-card border border-surface-border bg-surface-card p-5 shadow-card">
-          <div className="flex items-center justify-between text-text-secondary mb-2">
-            <span className="text-xs font-medium">Total Pesanan Sukses</span>
-            <span className="p-2 rounded-btn bg-emerald-50 text-emerald-600">
-              <ShoppingBag size={16} />
-            </span>
-          </div>
-          <div className="text-2xl font-bold text-text-primary">59</div>
-          <span className="text-xs text-status-success font-medium mt-1 block">
-            Rata-rata konversi 10.9%
-          </span>
-        </div>
-
+      {/* Balances */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-card border border-surface-border bg-surface-card p-5 shadow-card">
           <div className="flex items-center justify-between text-text-secondary mb-2">
             <span className="text-xs font-medium">Komisi Ditahan (Escrow)</span>
             <span className="p-2 rounded-btn bg-amber-50 text-amber-600">
-              <Clock size={16} />
+              <Clock size={16} aria-hidden="true" />
             </span>
           </div>
-          <div className="text-2xl font-bold text-status-warning">
+          <div className="text-2xl font-bold text-status-warning tabular-nums">
             {formatRupiah(affiliate.balanceHeld)}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">
-            Cair setelah pesanan selesai
+            Dilepas setelah pesanan berstatus selesai
           </span>
         </div>
 
@@ -173,98 +214,73 @@ export default function AffiliateDashboardPage() {
           <div className="flex items-center justify-between text-text-secondary mb-2">
             <span className="text-xs font-medium">Komisi Dapat Ditarik</span>
             <span className="p-2 rounded-btn bg-brand-50 text-brand-700">
-              <Wallet size={16} />
+              <Wallet size={16} aria-hidden="true" />
             </span>
           </div>
-          <div className="text-2xl font-bold text-brand-700">
+          <div className="text-2xl font-bold text-brand-700 tabular-nums">
             {formatRupiah(affiliate.balanceAvailable)}
           </div>
           <span className="text-xs text-text-secondary mt-1 block">
-            Siap ditransfer ke rekening
+            Minimal penarikan {formatRupiah(minAmount)}
           </span>
         </div>
       </div>
 
-      {/* Table & Withdrawal Form */}
+      {/* History & Withdrawal Form */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Performance Table */}
         <section
-          aria-labelledby="performance-heading"
+          aria-labelledby="withdraw-history-heading"
           className="lg:col-span-2 rounded-card border border-surface-border bg-surface-card p-6 shadow-card space-y-4"
         >
-          <div className="flex items-center justify-between border-b border-surface-border pb-3">
-            <h2 id="performance-heading" className="text-base font-bold text-text-primary">
-              Performa Tautan Produk
-            </h2>
-            <span className="text-xs text-text-secondary">
-              Update real-time
-            </span>
-          </div>
+          <h2
+            id="withdraw-history-heading"
+            className="text-base font-bold text-text-primary border-b border-surface-border pb-3"
+          >
+            Riwayat Penarikan Komisi
+          </h2>
 
-          {/* Mobile card list (< md) */}
-          <ul className="divide-y divide-surface-border md:hidden" role="list">
-            {DUMMY_CLICK_STATS.map((stat) => (
-              <li key={stat.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm font-semibold text-text-primary leading-snug">
-                    {stat.productName}
-                  </p>
-                  <span className="text-sm font-bold text-brand-700 tabular-nums shrink-0">
-                    {formatRupiah(stat.commissionEarned)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 rounded-btn bg-surface-bg p-2.5 text-xs">
-                  <div>
-                    <span className="block text-[11px] text-text-secondary">Klik</span>
-                    <span className="font-mono font-semibold text-text-primary">{stat.clicks}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[11px] text-text-secondary">Pesanan</span>
-                    <span className="font-mono font-semibold text-text-primary">{stat.orders}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="block text-[11px] text-text-secondary">Konversi</span>
-                    <span className="font-semibold text-status-success">{stat.conversionRate}</span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {/* Desktop table (>= md) */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-sm" role="table">
-              <thead>
-                <tr className="border-b border-surface-border bg-surface-bg/50 text-xs text-text-secondary">
-                  <th className="py-2.5 px-3">Produk</th>
-                  <th className="py-2.5 px-3 text-center">Klik</th>
-                  <th className="py-2.5 px-3 text-center">Pesanan</th>
-                  <th className="py-2.5 px-3 text-center">Konversi</th>
-                  <th className="py-2.5 px-3 text-right">Komisi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border">
-                {DUMMY_CLICK_STATS.map((stat) => (
-                  <tr key={stat.id} className="hover:bg-surface-bg/40 text-xs">
-                    <td className="py-3 px-3 font-medium text-text-primary">
-                      {stat.productName}
-                    </td>
-                    <td className="py-3 px-3 text-center font-mono">{stat.clicks}</td>
-                    <td className="py-3 px-3 text-center font-mono">{stat.orders}</td>
-                    <td className="py-3 px-3 text-center font-medium text-status-success">
-                      {stat.conversionRate}
-                    </td>
-                    <td className="py-3 px-3 text-right font-bold text-brand-700 tabular-nums whitespace-nowrap">
-                      {formatRupiah(stat.commissionEarned)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {history.length === 0 ? (
+            <EmptyState
+              variant="orders"
+              title="Belum ada riwayat penarikan"
+              description="Pengajuan penarikan komisi Anda akan tampil di sini beserta status pencairannya."
+            />
+          ) : (
+            <ul className="divide-y divide-surface-border" role="list">
+              {history.map((w) => {
+                const badge = STATUS_BADGE[w.status] ?? {
+                  label: w.status,
+                  variant: "warning" as const,
+                };
+                return (
+                  <li key={w.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-text-primary">
+                        {w.destinationName} ({w.method}) - {w.accountNumber}
+                      </span>
+                      <Badge variant={badge.variant}>{badge.label}</Badge>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-text-secondary">
+                      <span>
+                        a.n. {w.accountName} |{" "}
+                        {new Date(w.createdAt).toLocaleString("id-ID")}
+                      </span>
+                      <span className="font-bold text-brand-700 tabular-nums">
+                        {formatRupiah(w.amount)}
+                      </span>
+                    </div>
+                    {w.rejectNote && (
+                      <p className="text-xs text-status-error">
+                        Alasan ditolak: {w.rejectNote}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </section>
 
-        {/* Withdrawal Form */}
         <form
           onSubmit={handleWithdraw}
           className="rounded-card border border-surface-border bg-surface-card p-6 shadow-card space-y-4"
@@ -274,17 +290,60 @@ export default function AffiliateDashboardPage() {
               Tarik Komisi Afiliasi
             </h2>
             <p className="text-xs text-text-secondary mt-1">
-              Pencairan ke rekening BCA / Mandiri / e-Wallet terdaftar.
+              Nama pemilik rekening/e-wallet wajib sama dengan nama profil ({affiliate.ownerName}).
             </p>
           </div>
+
+          <div>
+            <label
+              htmlFor="aff-withdraw-method"
+              className="text-sm font-medium text-text-primary block mb-1"
+            >
+              Metode Tujuan
+            </label>
+            <select
+              id="aff-withdraw-method"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as WithdrawalMethod)}
+              className="w-full min-h-[44px] rounded-input border border-surface-border bg-surface-card px-3.5 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-brand-700 cursor-pointer"
+            >
+              <option value="BANK">Transfer Bank</option>
+              <option value="EWALLET">E-Wallet</option>
+            </select>
+          </div>
+
+          <Input
+            label={method === "BANK" ? "Nama Bank" : "Penyedia E-Wallet"}
+            placeholder={method === "BANK" ? "BCA / Mandiri / BRI" : "GoPay / DANA / OVO"}
+            value={destinationName}
+            onChange={(e) => setDestinationName(e.target.value)}
+            required
+          />
+
+          <Input
+            label={method === "BANK" ? "Nomor Rekening" : "Nomor HP E-Wallet"}
+            placeholder="Nomor tujuan transfer"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            required
+          />
+
+          <Input
+            label="Nama Pemilik Rekening"
+            value={accountName}
+            onChange={(e) => setAccountName(e.target.value)}
+            required
+          />
 
           <Input
             label="Nominal Pencairan (Rp)"
             type="number"
-            placeholder="Minimal 50000"
+            min={minAmount}
+            max={affiliate.balanceAvailable}
+            placeholder={String(minAmount)}
             value={withdrawAmount}
             onChange={(e) => setWithdrawAmount(e.target.value)}
-            hint="Min. penarikan Rp 50.000"
+            hint={`Min. penarikan ${formatRupiah(minAmount)}`}
             required
           />
 
@@ -293,18 +352,15 @@ export default function AffiliateDashboardPage() {
             variant="primary"
             size="lg"
             fullWidth
-            loading={loading}
+            loading={submitting}
+            disabled={submitting || affiliate.balanceAvailable < minAmount}
+            className="cursor-pointer"
           >
-            <ArrowDownRight size={16} />
+            <ArrowDownRight size={16} aria-hidden="true" />
             Tarik Komisi
           </Button>
-
-          <p className="text-[11px] text-text-secondary text-center leading-relaxed">
-            Permintaan diproses tim keuangan maksimal 1x24 jam kerja.
-          </p>
         </form>
       </div>
     </div>
   );
 }
-

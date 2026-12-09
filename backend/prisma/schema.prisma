@@ -83,6 +83,12 @@ enum LedgerType {
   REFUND_DEDUCT
 }
 
+enum WithdrawStatus {
+  REQUESTED
+  PAID
+  REJECTED
+}
+
 enum SponsorStatus {
   REQUESTED
   ACTIVE
@@ -124,6 +130,7 @@ model Seller {
   userId            Int          @unique
   storeName         String       @db.VarChar(120)
   slug              String       @unique @db.VarChar(140)
+  avatarUrl         String?      @db.VarChar(255)
   status            SellerStatus @default(PENDING)
   verifiedBadge     Boolean      @default(false)
   verifyMethod      VerifyMethod?
@@ -348,6 +355,22 @@ model LedgerEntry {
 
   @@index([sellerId, type])
   @@index([affiliateId, type])
+}
+
+model Withdrawal {
+  id              Int            @id @default(autoincrement())
+  actorType       Role
+  sellerId        Int?
+  affiliateId     Int?
+  amount          Int
+  method          String         @db.VarChar(10)
+  destinationName String         @db.VarChar(60)
+  accountNumber   String         @db.VarChar(40)
+  accountName     String         @db.VarChar(120)
+  status          WithdrawStatus @default(REQUESTED)
+  rejectNote      String?        @db.VarChar(255)
+  processedAt     DateTime?
+  createdAt       DateTime       @default(now())
 }
 
 model Claim {

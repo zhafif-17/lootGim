@@ -1,22 +1,28 @@
-# compiled output
+# Compiled output & coverage
 dist/
 coverage/
+*.tsbuildinfo
 
-# dependencies
+# Dependencies
 node_modules/
 
-# environment files
+# Environment files
 .env
-.env.local
-.env.*.local
-.env*
+.env.*
+!.env.example
 
-# logs
-*.log
-npm-debug.log*
-
+# Prisma generated output (optional local path)
 /generated/prisma
+
+# Runtime uploads (KTP, bukti klaim, gambar produk)
 uploads/
 
+# Logs & local Redis dump
+logs/
+*.log
+npm-debug.log*
+dump.rdb
+
+# Internal docs & agent rules
+.agents/
 PRD-LOOTGIM.md
-.agents\rules

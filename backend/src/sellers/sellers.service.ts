@@ -18,8 +18,15 @@ import { SubmitVerificationDto } from './dto/submit-verification.dto';
 import { VerifySellerDto } from './dto/verify-seller.dto';
 
 export const MAX_KTP_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_AVATAR_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 const ALLOWED_KTP_MIME_TYPES = new Set(['image/jpeg', 'image/png']);
+const ALLOWED_AVATAR_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 const KTP_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'ktp');
+const AVATAR_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'sellers');
 
 @Injectable()
 export class SellersService {
@@ -130,6 +137,7 @@ export class SellersService {
         id: true,
         storeName: true,
         slug: true,
+        avatarUrl: true,
         status: true,
         verifiedBadge: true,
         verifyMethod: true,
@@ -150,6 +158,7 @@ export class SellersService {
         id: true,
         storeName: true,
         slug: true,
+        avatarUrl: true,
         status: true,
         verifiedBadge: true,
         verifyMethod: true,
@@ -275,6 +284,7 @@ export class SellersService {
         id: true,
         storeName: true,
         slug: true,
+        avatarUrl: true,
         status: true,
         verifiedBadge: true,
         rejectNote: true,
@@ -412,5 +422,87 @@ export class SellersService {
 
   private maskIdNumber(idNumber: string): string {
     return `${'*'.repeat(12)}${idNumber.slice(-4)}`;
+  }
+
+  private detectAvatarExtension(buffer: Buffer): 'jpg' | 'png' | 'webp' | null {
+    const base = this.detectImageExtension(buffer);
+    if (base) return base;
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      return 'webp';
+    }
+    return null;
+  }
+
+  async uploadAvatar(userId: number, file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('File foto profil toko wajib dipilih');
+    }
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+      throw new BadRequestException(
+        'Format foto profil harus JPG, PNG, atau WEBP',
+      );
+    }
+    if (file.size > MAX_AVATAR_FILE_SIZE_BYTES) {
+      throw new BadRequestException('Ukuran foto profil maksimal 2 MB');
+    }
+    const ext = this.detectAvatarExtension(file.buffer);
+    if (!ext) {
+      throw new BadRequestException(
+        'Isi file bukan gambar JPG, PNG, atau WEBP yang valid',
+      );
+    }
+
+    const seller = await this.prisma.seller.findUnique({
+      where: { userId },
+      select: { id: true, avatarUrl: true },
+    });
+    if (!seller) {
+      throw new NotFoundException('Profil penjual tidak ditemukan');
+    }
+
+    await fs.mkdir(AVATAR_UPLOAD_DIR, { recursive: true });
+    const filename = `${randomUUID()}.${ext}`;
+    await fs.writeFile(path.join(AVATAR_UPLOAD_DIR, filename), file.buffer);
+
+    const newAvatarUrl = `/api/sellers/avatars/${filename}`;
+    const updated = await this.prisma.seller.update({
+      where: { id: seller.id },
+      data: { avatarUrl: newAvatarUrl },
+      select: { id: true, avatarUrl: true },
+    });
+
+    if (seller.avatarUrl?.startsWith('/api/sellers/avatars/')) {
+      const oldName = path.basename(seller.avatarUrl);
+      const oldPath = path.resolve(AVATAR_UPLOAD_DIR, oldName);
+      if (oldPath.startsWith(AVATAR_UPLOAD_DIR)) {
+        await fs.unlink(oldPath).catch(() => undefined);
+      }
+    }
+
+    return updated;
+  }
+
+  async getAvatarImageFile(filename: string): Promise<string> {
+    const clean = path.basename(filename);
+    if (!clean || clean !== filename) {
+      throw new NotFoundException('Foto profil toko tidak ditemukan');
+    }
+
+    const resolved = path.resolve(AVATAR_UPLOAD_DIR, clean);
+    if (!resolved.startsWith(AVATAR_UPLOAD_DIR)) {
+      throw new NotFoundException('Foto profil toko tidak ditemukan');
+    }
+
+    try {
+      await fs.access(resolved);
+    } catch {
+      throw new NotFoundException('Foto profil toko tidak ditemukan');
+    }
+
+    return resolved;
   }
 }

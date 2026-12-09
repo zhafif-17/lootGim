@@ -16,6 +16,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ProductsModule } from './products/products.module';
 import { RedisModule } from './redis/redis.module';
 import { SellersModule } from './sellers/sellers.module';
+import { WithdrawalsModule } from './withdrawals/withdrawals.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { SellersModule } from './sellers/sellers.module';
     ChatModule,
     FlashSalesModule,
     NotificationsModule,
+    WithdrawalsModule,
   ],
   controllers: [AppController],
   providers: [

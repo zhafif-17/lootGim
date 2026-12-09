@@ -1,8 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import Image from "next/image";
 import { Link, usePathname } from "@/i18n/navigation";
+import {
+  getSellerProfile,
+  resolveMediaUrl,
+  uploadSellerAvatar,
+} from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
@@ -35,46 +39,59 @@ const SELLER_NAV_ITEMS = [
   { href: "/penjual/verifikasi", label: "Verifikasi Toko", icon: ShieldCheck },
 ];
 
-function SellerAvatarProfile() {
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+interface SellerNavProfile {
+  id: number;
+  storeName: string;
+  slug: string;
+  avatarUrl?: string | null;
+}
+
+function getStoreInitials(storeName?: string): string {
+  if (!storeName?.trim()) return "TK";
+  const words = storeName.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return storeName.trim().slice(0, 2).toUpperCase();
+}
+
+function SellerAvatarProfile({
+  seller,
+  onAvatarUpdated,
+}: {
+  seller: SellerNavProfile | null;
+  onAvatarUpdated: (avatarUrl: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const resolvedAvatar = resolveMediaUrl(seller?.avatarUrl);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lootgim_seller_avatar");
-      if (saved) setAvatarUrl(saved);
-    } catch {
-      // Ignore storage errors
-    }
-  }, []);
-
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      alert("Hanya file gambar yang didukung.");
+      setUploadError("Hanya file gambar (JPG, PNG, WEBP) yang didukung.");
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran gambar maksimal 2MB.");
+      setUploadError("Ukuran gambar maksimal 2 MB.");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      if (result) {
-        setAvatarUrl(result);
-        try {
-          localStorage.setItem("lootgim_seller_avatar", result);
-        } catch {
-          // Ignore storage quota
-        }
-      }
-    };
-    reader.readAsDataURL(file);
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const res = await uploadSellerAvatar(file);
+      onAvatarUpdated(res.avatarUrl);
+    } catch (err: any) {
+      setUploadError(err?.body?.message ?? "Gagal mengunggah foto toko.");
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -90,22 +107,22 @@ function SellerAvatarProfile() {
       <div className="flex items-center gap-3">
         <button
           type="button"
+          disabled={uploading || !seller}
           onClick={() => fileInputRef.current?.click()}
-          className="relative group h-12 w-12 rounded-xl border border-surface-border overflow-hidden bg-brand-50 shrink-0 focus-visible:outline-2 focus-visible:outline-brand-700 cursor-pointer shadow-xs"
+          className="relative group h-12 w-12 rounded-xl border border-surface-border overflow-hidden bg-brand-50 shrink-0 focus-visible:outline-2 focus-visible:outline-brand-700 cursor-pointer shadow-xs disabled:opacity-60"
           title="Klik untuk ganti foto profil toko"
         >
-          {avatarUrl ? (
-            <Image
-              src={avatarUrl}
-              alt="Foto Profil Toko"
-              fill
-              sizes="48px"
-              className="object-cover"
-              unoptimized
+          {resolvedAvatar ? (
+            <img
+              src={resolvedAvatar}
+              alt={`Foto profil ${seller?.storeName ?? "toko"}`}
+              width={48}
+              height={48}
+              className="h-full w-full object-cover"
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-brand-700 text-white font-bold text-base">
-              LG
+              {getStoreInitials(seller?.storeName)}
             </div>
           )}
           <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -117,16 +134,25 @@ function SellerAvatarProfile() {
           <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
             Akun Toko
           </span>
-          <span className="text-sm font-bold text-text-primary truncate">
-            Gudang Akun
+          <span
+            className="text-sm font-bold text-text-primary truncate"
+            title={seller?.storeName}
+          >
+            {seller?.storeName ?? "Toko Saya"}
           </span>
           <button
             type="button"
+            disabled={uploading || !seller}
             onClick={() => fileInputRef.current?.click()}
-            className="text-[11px] text-brand-700 font-medium hover:underline text-left cursor-pointer"
+            className="text-[11px] text-brand-700 font-medium hover:underline text-left cursor-pointer disabled:opacity-60"
           >
-            Ganti Foto
+            {uploading ? "Mengunggah..." : "Ganti Foto"}
           </button>
+          {uploadError && (
+            <span role="alert" className="text-[11px] text-status-error mt-0.5">
+              {uploadError}
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -134,18 +160,23 @@ function SellerAvatarProfile() {
 }
 
 function SellerNavContent({
+  seller,
+  onAvatarUpdated,
   onNavigate,
   showPublicStoreLink = false,
 }: {
+  seller: SellerNavProfile | null;
+  onAvatarUpdated: (avatarUrl: string) => void;
   onNavigate?: () => void;
   showPublicStoreLink?: boolean;
 }) {
   const pathname = usePathname();
+  const publicStoreHref = seller?.slug ? `/toko/${seller.slug}` : null;
 
   return (
     <>
       <div className="flex-1 overflow-y-auto">
-        <SellerAvatarProfile />
+        <SellerAvatarProfile seller={seller} onAvatarUpdated={onAvatarUpdated} />
         <nav className="p-4 space-y-1" aria-label="Navigasi Penjual">
           {SELLER_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -181,9 +212,9 @@ function SellerNavContent({
       </div>
 
       <div className="p-4 border-t border-surface-border space-y-1">
-        {showPublicStoreLink && (
+        {showPublicStoreLink && publicStoreHref && (
           <Link
-            href="/toko/gudang-akun-nusantara"
+            href={publicStoreHref}
             target="_blank"
             onClick={onNavigate}
             className="flex sm:hidden min-h-[44px] items-center gap-3 rounded-btn px-3.5 py-2 text-sm font-medium text-text-primary hover:bg-surface-bg transition-colors focus-visible:outline-2 focus-visible:outline-brand-700 cursor-pointer"
@@ -205,10 +236,16 @@ function SellerNavContent({
   );
 }
 
-export function SellerSidebar() {
+export function SellerSidebar({
+  seller,
+  onAvatarUpdated,
+}: {
+  seller: SellerNavProfile | null;
+  onAvatarUpdated: (avatarUrl: string) => void;
+}) {
   return (
     <aside className="w-64 shrink-0 border-r border-surface-border bg-surface-card flex flex-col justify-between sticky top-0 h-dvh">
-      <SellerNavContent />
+      <SellerNavContent seller={seller} onAvatarUpdated={onAvatarUpdated} />
     </aside>
   );
 }
@@ -216,8 +253,34 @@ export function SellerSidebar() {
 export function SellerLayoutShell({ children }: { children: React.ReactNode }) {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [seller, setSeller] = useState<SellerNavProfile | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+
+  useEffect(() => {
+    let cancelled = false;
+    getSellerProfile()
+      .then((profile) => {
+        if (!cancelled) {
+          setSeller({
+            id: profile.id,
+            storeName: profile.storeName,
+            slug: profile.slug,
+            avatarUrl: profile.avatarUrl ?? null,
+          });
+        }
+      })
+      .catch(() => {
+        // Leave null if unauthenticated
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleAvatarUpdated = (avatarUrl: string) => {
+    setSeller((prev) => (prev ? { ...prev, avatarUrl } : prev));
+  };
 
   const closeMenu = () => setMobileMenuOpen(false);
 
@@ -254,7 +317,7 @@ export function SellerLayoutShell({ children }: { children: React.ReactNode }) {
       {/* Desktop full-height sidebar */}
       {desktopSidebarOpen && (
         <div className="hidden lg:block shrink-0">
-          <SellerSidebar />
+          <SellerSidebar seller={seller} onAvatarUpdated={handleAvatarUpdated} />
         </div>
       )}
 
@@ -304,14 +367,16 @@ export function SellerLayoutShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3">
-              <Link
-                href="/toko/gudang-akun-nusantara"
-                target="_blank"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-btn border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-bg transition-colors"
-              >
-                <Store size={14} aria-hidden="true" />
-                Lihat Toko Publik
-              </Link>
+              {seller?.slug && (
+                <Link
+                  href={`/toko/${seller.slug}`}
+                  target="_blank"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-btn border border-surface-border bg-surface-card px-3 py-1.5 text-xs font-medium text-text-primary hover:bg-surface-bg transition-colors"
+                >
+                  <Store size={14} aria-hidden="true" />
+                  Lihat Toko Publik
+                </Link>
+              )}
             </div>
           </div>
         </header>
@@ -354,7 +419,12 @@ export function SellerLayoutShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <SellerNavContent onNavigate={closeMenu} showPublicStoreLink />
+            <SellerNavContent
+              seller={seller}
+              onAvatarUpdated={handleAvatarUpdated}
+              onNavigate={closeMenu}
+              showPublicStoreLink
+            />
           </aside>
         </div>
       )}
